@@ -152,6 +152,12 @@ func agentOf(r *http.Request) string {
 		if n := unnamedClient(r, a); n != "" {
 			return n
 		}
+		if claudeCodeAside(r.Header) {
+			// Claude Code whose User-Agent was set otherwise (its
+			// ANTHROPIC_CUSTOM_HEADERS): the headers it sends besides
+			// it stay, and say Claude Code
+			return "claude"
+		}
 	}
 	return a
 }
@@ -9575,6 +9581,28 @@ func fromClaudeCode(in http.Header) bool {
 // claudeCodeUA is Claude Code's User-Agent.
 func claudeCodeUA(ua string) bool {
 	return strings.HasPrefix(ua, "claude-cli/")
+}
+
+// claudeCodeAside is whether in carries the headers Claude Code sends
+// besides its User-Agent: x-app: cli, an x-claude-code-* header (its
+// session and subagent ids), or the claude-code beta. Its SDK's
+// anthropic-* and X-Stainless-* headers are not among them: a plain
+// Anthropic SDK client sends those too.
+func claudeCodeAside(in http.Header) bool {
+	if strings.EqualFold(strings.TrimSpace(in.Get("x-app")), "cli") {
+		return true
+	}
+	for k := range in {
+		if strings.HasPrefix(strings.ToLower(k), "x-claude-code-") {
+			return true
+		}
+	}
+	for _, b := range strings.Split(in.Get("anthropic-beta"), ",") {
+		if strings.TrimSpace(b) == "claude-code-20250219" {
+			return true
+		}
+	}
+	return false
 }
 
 // claudeCodeAsks is whether r is Claude Code's: by its User-Agent, or,

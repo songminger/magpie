@@ -165,6 +165,36 @@ func TestAgentOf(t *testing.T) {
 	}
 }
 
+// Claude Code whose User-Agent was set otherwise (its
+// ANTHROPIC_CUSTOM_HEADERS, e.g. to an SDK's, for a vendor that counts
+// clients by it) keeps the headers it sends besides it: it is still
+// Claude Code. A plain SDK client sends only the SDK's headers and keeps
+// its own name.
+func TestAgentOfClaudeCodeCustomUA(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		head map[string]string
+		want string
+	}{
+		{"x-app: cli", map[string]string{"x-app": "cli"}, "claude"},
+		{"session header", map[string]string{"X-Claude-Code-Session-Id": "s1"}, "claude"},
+		{"agent header", map[string]string{"X-Claude-Code-Agent-Id": "a1"}, "claude"},
+		{"claude-code beta", map[string]string{"anthropic-beta": "claude-code-20250219,interleaved-thinking-2025-05-14"}, "claude"},
+		// a plain Anthropic SDK client: its own headers alone
+		{"plain SDK", map[string]string{"anthropic-version": "2023-06-01", "x-stainless-lang": "go", "anthropic-beta": "fine-grained-tool-streaming-2025-05-14"}, "Anthropic"},
+	} {
+		r := httptest.NewRequest("POST", "/v1/messages", nil)
+		r.Header.Set("Authorization", "Bearer "+Token)
+		r.Header.Set("User-Agent", "Anthropic/Go 2.4.0")
+		for k, v := range c.head {
+			r.Header.Set(k, v)
+		}
+		if got := agentOf(r); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // In a container magpie's own addresses are the container's (Docker's
 // bridge, 172.17.x), which a NAS's other devices can't reach: set,
 // MAGPIE_PUBLIC_URL is the address shared, and its host the one printed
